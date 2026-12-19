@@ -1,6 +1,6 @@
 import * as T from '../../embryo-atlas/vendor/three.module.min.js';
 import {canStand,canReachStationByTouch,spawn,stations} from './layout.mjs?v=5-nodot1';
-import {createLab} from './lab-scene.mjs?v=10-nodot1';
+import {createLab} from './lab-scene.mjs?v=11-interior';
 import {createPcrLesson} from './pcr-lesson.mjs?v=6-nodot1';
 import {createGelObservation} from './gel-observation.mjs?v=2-nodot1';
 

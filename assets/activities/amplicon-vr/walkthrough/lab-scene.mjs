@@ -1,6 +1,9 @@
 import * as T from '../../embryo-atlas/vendor/three.module.min.js';
 import {roomSize,benches,stools,stations} from './layout.mjs?v=4-nodot1';
 
+import {furnish} from './interior.mjs?v=1';
+import {createGrip,transferGrip} from './grip.mjs?v=1';
+
 function surface(kind){
   const canvas=document.createElement('canvas');
   const size=384;
@@ -8,20 +11,27 @@ function surface(kind){
   const ctx=canvas.getContext('2d');
   let seed=91;
   const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
-  const base={stone:[49,49,47],tile:[184,178,167],oak:[174,134,92],wall:[227,222,211],ceiling:[224,223,214]}[kind];
+  const base={stone:[53,54,56],tile:[201,196,187],oak:[213,185,153],wall:[228,225,217],ceiling:[235,234,229]}[kind];
   const pixels=ctx.createImageData(size,size);
   for(let y=0;y<size;y++)for(let x=0;x<size;x++){
     const i=(y*size+x)*4;
     const grain=kind==='oak'?3*Math.sin(.38*x+2*Math.sin(y/37))+3*Math.sin(x*.083+y*.01):0;
     const mottling=kind==='tile'?3*Math.sin(x*.045+Math.cos(y*.035))+3*Math.cos(y*.04):0;
-    const noise=(random()-.5)*(kind==='stone'?42:11)+grain+mottling;
+    const noise=(random()-.5)*(kind==='stone'?22:kind==='tile'?19:9)+grain+mottling;
     for(let c=0;c<3;c++)pixels.data[i+c]=base[c]+noise;
     pixels.data[i+3]=255;
   }
   ctx.putImageData(pixels,0,0);
+  if(kind==='tile'){
+    for(let i=0;i<5800;i++){
+      const r=.28+random()**3*1.62;
+      ctx.fillStyle=i%3?'#524a3b44':'#fffdfa88';
+      ctx.fillRect(random()*size,random()*size,r,r);
+    }
+  }
   if(kind==='tile'||kind==='ceiling'){
-    ctx.strokeStyle=kind==='tile'?'#8b8780':'#a6a49c';
-    ctx.lineWidth=kind==='tile'?4:2;
+    ctx.strokeStyle=kind==='tile'?'#a39f9859':'#c5c5bf';
+    ctx.lineWidth=kind==='tile'?1:2;
     ctx.strokeRect(0,0,size,size);
   }
   if(kind==='stone'){
@@ -53,7 +63,7 @@ function photographMaterials(stone){
     texture.needsUpdate=true;
     const worktop=stone.image;
     const worktopContext=worktop.getContext('2d');
-    worktopContext.globalAlpha=.72;
+    worktopContext.globalAlpha=.44;
     worktopContext.drawImage(photo,photo.width*.39,photo.height*.81,photo.width*.22,photo.height*.17,0,0,worktop.width,worktop.height);
     worktopContext.globalAlpha=1;
     stone.wrapS=stone.wrapT=T.MirroredRepeatWrapping;
@@ -68,7 +78,7 @@ export function createLab(experiment){
   scene.background=new T.Color('#d9e6ed');
   const {width:w,depth:d,height:h}=roomSize;
   const stone=surface('stone'),tile=surface('tile'),oak=surface('oak');
-  tile.repeat.set(w/.58,d/.58);
+  tile.repeat.set(w/.92,d/.92);
   const ceiling=surface('ceiling');ceiling.repeat.set(w/.64,d/.64);
   const material=(color,props={})=>new T.MeshStandardMaterial({color,roughness:.56,...props});
   const exterior=photographMaterials(stone);
@@ -78,7 +88,7 @@ export function createLab(experiment){
   reflected.mapping=T.EquirectangularReflectionMapping;
   reflected.colorSpace=T.SRGBColorSpace;
   scene.environment=reflected;
-  scene.environmentIntensity=.42;
+  scene.environmentIntensity=.48;
   const woodDoors=Array.from({length:5},(_,index)=>{
     const grain=oak.clone();
     grain.offset.x=index*.183;
@@ -87,25 +97,27 @@ export function createLab(experiment){
     return material('#fff',{map:grain,roughness:.43});
   });
   const m={
+    mat:material('#a7c8d2',{roughness:.84}),
     stone:material('#fff',{map:stone,roughness:.25}),
-    floor:material('#fff',{map:tile,roughness:.42}),
+    floor:material('#f2efec',{map:tile,roughness:.34}),
     ceiling:material('#fff',{map:ceiling,roughness:.88}),
     wall:material('#fff',{map:surface('wall'),roughness:.84}),
-    ivory:material('#dfded3'), wood:material('#fff',{map:oak,roughness:.46}),
+    ivory:material('#d5d3ca'), wood:material('#fff',{map:oak,roughness:.46}),
+    recess:material('#77736c',{roughness:.78}),
     steel:material('#b8c5c8',{metalness:.54,roughness:.28}),
     trim:material('#555b5d',{metalness:.25}), dark:material('#22292b'),
-    blue:material('#234d80'), plastic:material('#eeefea',{roughness:.34}),
+    blue:material('#204671',{roughness:.31}), plastic:material('#eeefea',{roughness:.34}),
     cabinetGlass:new T.MeshPhysicalMaterial({color:'#d5e4e7',metalness:.12,roughness:.13,transparent:true,opacity:.19,depthWrite:false}),
     chrome:material('#f3f7fa',{metalness:.9,roughness:.18}),
     rubber:material('#242529',{roughness:.94}),
-    glove:material('#3365b3',{roughness:.55}),
+    glove:material('#407ebd',{roughness:.42}),
     cuff:material('#edf1f2',{roughness:.9}),
     tubeGlass:new T.MeshPhysicalMaterial({color:'#d9f1f6',roughness:.17,transparent:true,opacity:.47,depthWrite:false}),
     filter:material('#cf9342',{roughness:.24,transparent:true,opacity:.53,depthWrite:false}),
     glass:new T.MeshPhysicalMaterial({color:'#b7d2d9',roughness:.13,transparent:true,opacity:.28,depthWrite:false,side:T.DoubleSide}),
     daylight:new T.MeshBasicMaterial({map:exterior.texture,color:'#e8f4ff',toneMapped:false}),
     light:new T.MeshBasicMaterial({color:'#fff9ed',toneMapped:false}),
-    red:material('#a43b35'), amber:material('#b59458'), sage:material('#617a4a'),
+    red:material('#a43b35'), amber:material('#905628'), sage:material('#617a4a'),
     screen:new T.MeshBasicMaterial({color:'#3a82af',toneMapped:false})
   };
   const cube=new T.BoxGeometry(),round=new T.CylinderGeometry(1,1,1,24);
@@ -147,12 +159,14 @@ export function createLab(experiment){
     return obj;
   }
   function label(text,x,y,z,width,height,parent=scene){
-    const sheet=document.createElement('canvas');sheet.width=512;sheet.height=128;
+    const sheet=document.createElement('canvas');
+    sheet.width=Math.round(128*width/height);sheet.height=128;
     const ctx=sheet.getContext('2d');
-    ctx.fillStyle='#18272b';ctx.fillRect(0,0,512,128);
-    ctx.fillStyle='#eaf5ed';ctx.font='bold 57px Arial';ctx.textAlign='center';
-    ctx.fillText(text,256,84,474);
-    const map=new T.CanvasTexture(sheet);map.colorSpace=T.SRGBColorSpace;
+    ctx.fillStyle='#18272b';ctx.fillRect(0,0,sheet.width,128);
+    ctx.fillStyle='#f8fcff';ctx.font=text.length<3?'bold 100px Arial':'bold 68px Arial';
+    ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillText(text,sheet.width/2,68,sheet.width-16);
+    const map=new T.CanvasTexture(sheet);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
     const obj=new T.Mesh(new T.PlaneGeometry(width,height),new T.MeshBasicMaterial({map,toneMapped:false}));
     obj.position.set(x,y,z);parent.add(obj);
     return obj;
@@ -173,9 +187,9 @@ export function createLab(experiment){
     box(.015,.93,z,.16,.055,1.87,'ivory');
     if(i===1||i===3)box(.14,1.93,z+.83,.38,1.99,.17,'wall');
   }
-  for(const x of [2.25,5.45,8.65])for(const z of [2.2,6.35]){
-    box(x,h-.055,z,.43,.09,1.46,'ivory').castShadow=false;
-    box(x,h-.106,z,.33,.017,1.34,'light');
+  for(const x of [2.25,5.45,8.65])for(const z of [1.65,4.78,7.91]){
+    box(x,h-.024,z,.37,.044,1.46,'ivory').castShadow=false;
+    box(x,h-.048,z,.31,.012,1.39,'light');
   }
   box(5.42,h-.074,4.48,.74,.083,.74,'ivory');
   for(let i=0;i<8;i++)box(5.42,h-.121,4.21+i*.076,.53,.015,.017,'trim');
@@ -192,15 +206,14 @@ export function createLab(experiment){
     const step=(end-start)/count;
     for(let i=0;i<count;i++){
       const x=start+(i+.5)*step;
-      box(x,.51,z,step-.009,.79,.61,'wood');
-      box(x,.49,z+.323,step-.040,.72,.039,'wood').material=woodDoors[i%5];
+      box(x,.51,z,step-.009,.79,.61,'ivory');
+      box(x,.49,z+.323,step-.020,.72,.039,'ivory');
       handle(x+step*.30,.73,z+.344,.128);
-      const glazed=i<4||i>7;
-      if(glazed){
-        box(x,1.68,z-.245,step-.012,1.35,.085,'wood');
+      if(i<4||i>=count-4){
+        box(x,1.68,z-.245,step-.012,1.35,.085,'recess');
         for(const sign of [-1,1]){
-          box(x+sign*(step/2-.016),1.68,z-.04,.032,1.35,.43,'wood');
-          box(x,1.68+sign*.642,z-.04,step-.01,.05,.43,'wood');
+          box(x+sign*(step/2-.016),1.68,z-.04,.032,1.35,.43,'ivory');
+          box(x,1.68+sign*.642,z-.04,step-.01,.05,.43,'ivory');
         }
         const pane=z+.201;
         box(x,1.68,pane,step-.088,1.218,.012,'cabinetGlass');
@@ -208,23 +221,22 @@ export function createLab(experiment){
           box(x+sign*(step/2-.025),1.68,pane,.032,1.28,.028,'steel');
           box(x,1.68+sign*.626,pane,step-.044,.028,.028,'steel');
         }
-        for(const y of [1.27,1.65,2.02]){
-          box(x,y,z+.063,step-.074,.023,.29,'wood');
+        box(x,2.285,z+.091,step-.09,.011,.044,'light');
+        for(const y of [1.14,1.54,1.93]){
+          box(x,y,z+.063,step-.074,.019,.29,'steel');
           for(let j=0;j<3;j++){
             const px=x-step*.28+j*step*.24;
-            const height=.092+((i+j*3+Math.round(y*10))%5)*.024;
-            const radius=.026+((i+j)%3)*.007;
+            const height=.104+((i+j*3+Math.round(y*10))%5)*.024;
+            const radius=.035+((i+j)%3)*.007;
             const depth=z+.057+((i+j)%3)*.022;
-            cyl(px,y+.012+height*.5,depth,radius,height,j%3===0?'glass':j%2?'plastic':'amber');
-            cyl(px,y+.012+height,depth,radius*.76,.024,j%2?'blue':'dark');
+            cyl(px,y+.012+height*.5,depth,radius,height,['glass','plastic','amber','amber'][(i+j)%4]);
+            cyl(px,y+.017+height,depth,radius*.65,.033,'glass');
+            cyl(px,y+.039+height,depth,radius*.69,.012,j%2?'trim':'dark');
             box(px,y+.042+height*.29,depth+radius*.94,radius*1.36,.031,.005,'plastic');
           }
         }
-      }else{
-        box(x,1.68,z-.08,step-.008,1.35,.44,'wood');
-        box(x,1.68,z+.175,step-.038,1.28,.04,'wood').material=woodDoors[(i+2)%5];
+        handle(x+step*.31,1.45,z+.219,.142);
       }
-      handle(x+step*.31,1.45,z+.219,.142);
     }
   }
   cupboards(.68,10.03,.34);
@@ -295,25 +307,7 @@ export function createLab(experiment){
   box(9.8,1.61,d-.144,.15,.59,.016,'glass');
   rod([9.22,1.02,d-.18],[9.37,1.02,d-.18],.017,'steel');
 
-  for(const {x,z,w:width,d:depth} of benches){
-    box(x,.932,z,width,.07,depth,'stone');
-    box(x,.833,z,width-.05,.128,depth-.11,'ivory');
-    for(const sx of [-1,1])for(const sz of [-1,1]){
-      box(x+sx*(width/2-.105),.405,z+sz*(depth/2-.115),.142,.81,.15,'ivory');
-      box(x+sx*(width/2-.105),.06,z+sz*(depth/2-.115),.15,.12,.158,'trim');
-    }
-  }
-  for(const {x,z} of stools){
-    cyl(x,.515,z,.212,.065,'wood');
-    const hoop=add(new T.TorusGeometry(.16,.012,10,28),'steel',x,.227,z);
-    hoop.rotation.x=Math.PI/2;
-    for(let i=0;i<4;i++){
-      const angle=(i+.5)*Math.PI/2;
-      const ax=Math.sin(angle),az=Math.cos(angle);
-      rod([x+ax*.12,.49,z+az*.12],[x+ax*.183,.026,z+az*.183],.014,'steel');
-      cyl(x+ax*.183,.021,z+az*.183,.019,.03,'dark');
-    }
-  }
+  const sharedFurniture=furnish({m,material,box,add,cyl,rod,plane,benches,stools,woodDoors,stations});
 
   function device(id){
     const {x,z}=stations.find(item=>item.id===id);
@@ -335,11 +329,18 @@ export function createLab(experiment){
     const group=new T.Group();
     parent.add(group);
     rounded(0,.032,0,.292,.062,.105,'blue',group,.009);
+    for(const s of [-1,1]){
+      box(0,.046,s*.052,.265,.003,.002,'blue',group);
+      box(s*.143,.033,0,.008,.038,.077,'blue',group);
+    }
     for(let i=0;i<4;i++){
       const x=-.104+i*.070;
-      cyl(x,.091,0,.017,.064,'glass',group);
+      cyl(x,.063,0,.022,.003,'dark',group);
+      cyl(x,.091,0,.017,.064,'tubeGlass',group);
+      cyl(x,.115,0,.018,.004,'steel',group);
       cyl(x,.126,0,.019,.015,'plastic',group);
-      box(x,.096,.017,.026,.019,.002,'plastic',group);
+      cyl(x,.121,0,.0196,.002,'ivory',group);
+      cyl(x,.134,0,.016,.002,'plastic',group);
     }
     return group;
   }
@@ -355,16 +356,33 @@ export function createLab(experiment){
   }
   const lid=new T.Group();lid.position.set(0,.256,-.208);cooler.add(lid);
   rounded(0,.039,.201,.62,.078,.422,'plastic',lid,.018);
-  for(const x of [-.19,-.063,.063,.19])rounded(x,.082,.208,.028,.012,.275,'ivory',lid,.004);
+  rounded(0,.078,.203,.529,.011,.317,'plastic',lid,.005);
+  for(const s of [-1,1]){
+    const x=s*.21;
+    box(x,.006,.415,.047,.064,.012,'steel',lid);
+    rounded(x,-.002,.425,.035,.043,.012,'chrome',lid,.004);
+    for(const q of [-1,1])cyl(x+q*.014,.026,.423,.003,.005,'trim',lid).rotation.x=Math.PI/2;
+    box(s*.302,.187,0,.012,.049,.19,'trim',cooler);
+    box(s*.312,.194,0,.015,.018,.189,'steel',cooler);
+  }
   rounded(0,-.022,.423,.102,.095,.036,'ivory',lid,.008);
   label('ICE BOX',-.15,.148,.207,.125,.038,cooler);
   const coldRack=rack(cooler);coldRack.position.set(0,.085,.036);
   target('lid',cooler,0,.298,.035,.62,.115,.43);
   target('rack',coldRack,0,.087,0,.31,.17,.14);
 
+  const gloves=createGrip(m);
+  const lift=transferGrip(gloves),setDown=transferGrip(gloves);
+  coldRack.add(lift.grip);
   const prep=device('prep');
-  const prepRack=rack(prep);
+  const prepRack=new T.Group();
+  prep.add(prepRack);
+  // Only lift the visible model over the items on the bench. The clickable
+  // targets still belong to the original coordinate frame on prepRack.
+  const placedModel=rack(prepRack);
+  placedModel.add(setDown.grip);
   prepRack.position.set(-.05,0,-.24);
+  box(.013,.0007,.007,.98,.001,.69,'mat',prep);
   prepRack.visible=!experiment;
   const sampleIds=experiment?.samples.map(sample=>sample.id)??['A','B','positive','negative'];
   const reagentIds=experiment?.reagents.map(reagent=>reagent.id)??['buffer','primer','rt','taq'];
@@ -396,7 +414,8 @@ export function createLab(experiment){
     cyl(x,.108,-.103,.026,.020,i%2?'blue':'ivory',prep);
     label(['BUF','PR','RT','TAQ'][i],x,.066,-.076,.039,.023,prep);
     target(reagentIds[i],prep,x,.077,-.103,.069,.134,.078);
-    label(sampleLabels[i],-.104+i*.070,.09,.018,.030,.018,prepRack);
+    label(sampleLabels[i],-.104+i*.070,.09,.0185,.030,.021,placedModel);
+    label(sampleLabels[i],-.104+i*.070,.09,.0185,.030,.021,coldRack);
     target('sample:'+sampleIds[i],prepRack,-.104+i*.070,.10,0,.062,.14,.08);
   }
   const pipette=new T.Group();pipette.position.set(.29,.038,.102);pipette.rotation.set(-.16,0,-1.24);prep.add(pipette);
@@ -405,6 +424,9 @@ export function createLab(experiment){
   const button=cyl(0,.174,0,.019,.009,'blue',pipette);
   cyl(0,-.027,0,.013,.060,'ivory',pipette);
   label('µL',0,.065,.026,.030,.024,pipette);
+  rounded(-.013,.119,-.02,.047,.022,.021,'ivory',pipette,.006);
+  cyl(0,-.008,0,.016,.008,'steel',pipette);
+  cyl(.022,.108,.009,.008,.014,'trim',pipette).rotation.z=Math.PI/2;
   const pipetteTip=add(new T.CylinderGeometry(.008,.002,.055,18),'glass',0,-.082,0,pipette);
   const tipLiquid=cyl(0,-.087,0,.003,.021,'screen',pipette);
   const transferDrop=add(new T.SphereGeometry(.005,12,8),'screen',0,0,0,prep);
@@ -423,12 +445,15 @@ export function createLab(experiment){
       motion={start:now,duration,apply:t=>{
         coldRack.position.set(0,.085+t*.31,.036+t*.105);
         coldRack.visible=t<1;
+        lift.pose(t,true);
       }};
       return;
     }
     if(effect==='place'){
       motion={start:now,duration,apply:t=>{
         prepRack.position.set(-.05,(1-t)*.12,-.24+(1-t)*.45);
+        placedModel.position.y=t===1?0:.179*Math.sin(t*Math.PI);
+        setDown.pose(t,false);
       }};
       return;
     }
@@ -492,6 +517,9 @@ export function createLab(experiment){
     rounded(0,.21,-.03+side*.166,.50,.070,.07,'plastic',pcr,.013);
   }
   rounded(0,.19,-.055,.44,.028,.27,'steel',pcr,.008);
+  for(const side of [-1,1])for(let i=0;i<12;i++){
+    box(side*.30,.077,-.178+i*.016,.002,.071,.006,'trim',pcr);
+  }
   const pcrWells=[];
   for(let row=0;row<3;row++)for(let column=0;column<6;column++){
     const x=-.161+column*.064,z=-.13+row*.072;
@@ -738,9 +766,9 @@ export function createLab(experiment){
     });
   }
 
-  scene.add(new T.HemisphereLight('#e6f3ff','#a9a398',2.0));
-  scene.add(new T.AmbientLight('#fff0da',.52));
-  const sun=new T.DirectionalLight('#fff1d3',2.55);
+  scene.add(new T.HemisphereLight('#e6f3ff','#a9a398',1.67));
+  scene.add(new T.AmbientLight('#fff5ea',.34));
+  const sun=new T.DirectionalLight('#fff1d3',3.15);
   sun.position.set(-3.5,5,1.65);sun.target.position.set(5,0,5.3);
   sun.castShadow=true;
   sun.shadow.mapSize.set(2048,2048);
@@ -748,54 +776,37 @@ export function createLab(experiment){
   sun.shadow.bias=-.0002;sun.shadow.normalBias=.022;sun.shadow.radius=2;
   scene.add(sun,sun.target);
 
-  cyl(.37,.995,2.59,.071,.076,'ivory');
-  for(let i=0;i<13;i++){
-    const spread=Math.sin(i*1.48)*.15;
-    const y=1.06+i*.031;
-    const z=2.59+Math.cos(i*1.73)*.11;
-    rod([.37,1.023,2.59],[.37+spread,y,z],.004,'sage');
-    const leaf=add(new T.SphereGeometry(1,10,7),'sage',.37+spread,y,z);
-    leaf.scale.set(.059,.019,.030);
-    leaf.rotation.z=Math.sin(i)*.72;
-  }
-  batchStaticGeometry(scene,[cube,round]);
+  batchStaticGeometry(scene,[cube,round,...sharedFurniture]);
 
   const carried=new T.Group();
   const carriedRack=rack(carried);carriedRack.position.set(0,-.22,-.46);
+  sampleLabels.forEach((mark,i)=>label(mark,-.104+i*.070,.09,.0185,.030,.021,carriedRack));
   const carriedGel=box(0,-.189,-.46,.30,.023,.145,'glass',carried);carriedGel.visible=false;
-  const joint=new T.SphereGeometry(1,18,12);
-  function softPart(x,y,z,sx,sy,sz,key,parent=carried){
-    const mesh=add(joint,key,x,y,z,parent);
-    mesh.scale.set(sx,sy,sz);
-    return mesh;
-  }
-  function sleeve(start,end){
-    const a=new T.Vector3(...start),b=new T.Vector3(...end);
-    const mid=a.clone().lerp(b,.5);
-    const part=add(new T.CylinderGeometry(.044,.072,a.distanceTo(b),24),'cuff',mid.x,mid.y,mid.z,carried);
-    part.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),b.sub(a).normalize());
-  }
-  for(const sign of [-1,1]){
-    sleeve([sign*.34,-.27,-.22],[sign*.222,-.151,-.392]);
-    rod([sign*.222,-.151,-.39],[sign*.164,-.185,-.408],.035,'glove',carried);
-    const palm=softPart(sign*.159,-.184,-.413,.043,.032,.063,'glove');
-    palm.rotation.y=sign*.29;
-    for(let i=0;i<4;i++){
-      const z=-.49+i*.022;
-      const outer=sign*(.161+i*.004);
-      rod([outer,-.171,z],[sign*.147,-.153,z-.009],.010,'glove',carried);
-      rod([sign*.147,-.153,z-.009],[sign*.124,-.162,z-.012],.009,'glove',carried);
-      softPart(sign*.124,-.162,z-.012,.010,.009,.010,'glove');
-    }
-    rod([sign*.168,-.18,-.397],[sign*.130,-.184,-.395],.013,'glove',carried);
-    softPart(sign*.125,-.184,-.397,.017,.013,.012,'glove');
-  }
+  gloves.position.copy(carriedRack.position);
+  carried.add(gloves);
+  // Accommodate the thinner slide without moving it or any scene targets.
+  const slidePose=gloves.clone();
+  slidePose.position.copy(carriedRack.position);
+  slidePose.position.y+=.012;
+  slidePose.scale.set(1.025,.56,1.24);
+  slidePose.visible=false;
+  carried.add(slidePose);
   carried.traverse(object=>{object.castShadow=false;});
-  carried.scale.setScalar(.90);
-  carried.position.y=-.012;
+  function fitGrip(){
+    // Keep the object near the lower edge on tall screens without changing the camera.
+    const aspect=carried.parent?.aspect??1.6;
+    const size=Math.min(.86,Math.max(.38,aspect*.89));
+    carried.scale.setScalar(size);
+    carried.position.set(0,.22*size-.196,.46*size-.51);
+  }
+  fitGrip();
   carried.visible=false;
   return {scene,carried,targets,prepareAction,updatePreparation,updateHandling,
-    showCarriedGel(active){carriedGel.visible=active;carriedRack.visible=!active;},ready:Promise.all([exterior.ready,reflectionReady])};
+    showCarriedGel(active){
+      fitGrip();
+      carriedGel.visible=slidePose.visible=active;
+      carriedRack.visible=gloves.visible=!active;
+    },ready:Promise.all([exterior.ready,reflectionReady])};
 }
 
 function batchStaticGeometry(scene,geometries){
